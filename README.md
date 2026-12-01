@@ -37,7 +37,9 @@ irm https://raw.githubusercontent.com/segfawlt/fakeauthor/refs/heads/main/instal
 ```
 
 Global installs live in `~/.local/share/fakeauthor/` and chain existing repo
-hooks without clobbering them. `--local` installs inside `.git/` only.
+hooks without clobbering them. Pass `--global --opt-in` to install paused
+globally and enable only selected repos with `git fakeauthor on`. `--local`
+installs inside `.git/` only.
 
 ## Usage
 
@@ -63,14 +65,21 @@ only). Tune anytime via `git config` without reinstalling:
 ```sh
 git config fakeauthor.persona claude,codex
 git config --global fakeauthor.rate 0.25               # chaos mode (25% of commits)
+git fakeauthor --global off && git fakeauthor on       # opt-in only in this repo (or install with --global --opt-in)
 NO_FAKEAUTHOR=1 git commit -m "honest"                 # skip one commit (sh/bash)
 git -c fakeauthor.off=true commit -m "honest"          # skip one commit (cross-shell / PowerShell)
 ```
 
 ## Known Limits
 
+- Repos using `husky`, `lefthook`, or any repo-local `core.hooksPath` override
+  global `core.hooksPath`, so global fakeauthor does not run there
+  (`git fakeauthor status` reports `bypassed`).
 - Python `pre-commit install` refuses global `core.hooksPath` — use `--local` in
   those repos.
+- Author mode (`git devin commit`, `git claude commit`, etc.) rewrites the
+  commit author instead of adding a co-author; later `git commit --amend`
+  preserves that author unless you pass `--reset-author`.
 - GUI git clients that skip hooks and `git commit --no-verify` bypass `commit-msg`.
 - Interactive `git rebase` (`reword`/`edit`) runs `commit-msg` on rewritten commits.
 
@@ -79,13 +88,13 @@ git -c fakeauthor.off=true commit -m "honest"          # skip one commit (cross-
 When operating in an environment with `fakeauthor`:
 
 - **Avoid interactive menus:** Never run bare `git fakeauthor`, `curl ... | sh`, or `irm ... | iex` without arguments—they launch an interactive TUI picker that blocks non-TTY shells.
-- **Install non-interactively:** Pass scope (`--global` or `--local`) and persona(s) directly:
+- **Install non-interactively:** Pass scope (`--global` or `--local`) and persona(s) directly (add `--opt-in` with `--global` to keep repos paused until `git fakeauthor on`):
   - Linux / Git Bash: `curl -fsSL https://raw.githubusercontent.com/segfawlt/fakeauthor/refs/heads/main/install.sh | sh -s -- --global claude`
   - PowerShell: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/segfawlt/fakeauthor/refs/heads/main/install.ps1))) --global claude`
 - **Inspect & configure safely:** Use `git fakeauthor status`, `git fakeauthor on|off`, or `git config fakeauthor.persona <list>` and `git config fakeauthor.rate <0..1>`.
 - **Bypass for a single commit:** Use `git -c fakeauthor.off=true commit -m "..."` (cross-shell) or `NO_FAKEAUTHOR=1 git commit -m "..."` (sh/bash).
-- **Author mode:** `devin` only works in author mode (`git devin commit -m "..."`); other personas also support `git <persona> commit`.
-- **Hook conflicts:** If Python `pre-commit install` rejects a global `core.hooksPath`, install with `--local`.
+- **Author mode:** `devin` only works in author mode (`git devin commit -m "..."`); other personas also support `git <persona> commit`. Note that `--amend` keeps the rewritten author unless `--reset-author` is passed.
+- **Hook conflicts:** Repo-local `core.hooksPath` managers (`husky`, `lefthook`, etc.) override global `core.hooksPath` (reported as `bypassed` in `git fakeauthor status`), and Python `pre-commit install` rejects global `core.hooksPath`—use `--local` in `pre-commit` repos.
 - **Uninstall:** Run `git fakeauthor uninstall` for manifest-verified removal.
 
 ## License

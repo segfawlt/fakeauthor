@@ -617,7 +617,7 @@ STUB_HOOKS="applypatch-msg pre-applypatch post-applypatch pre-commit pre-merge-c
 
 usage() {
     cat >&2 <<'EOF'
-usage: sh install.sh [--local|--global] [--force] [--check] [persona[,persona...]|all|on|off|status|update|uninstall|show <persona>]
+usage: sh install.sh [--local|--global] [--opt-in] [--force] [--check] [persona[,persona...]|all|on|off|status|update|uninstall|show <persona>]
 EOF
 }
 
@@ -899,6 +899,16 @@ cmd_status() {
     fi
 
     hp=$(git config "$scope_flag" --get core.hooksPath 2>/dev/null || echo unset)
+    if [ "$M_MODE" = "global" ] && git rev-parse --git-common-dir >/dev/null 2>&1; then
+        local_hp=$(git config --local --get core.hooksPath 2>/dev/null || true)
+        if [ -n "$local_hp" ]; then
+            local_exp=$(git config --local --path --get core.hooksPath 2>/dev/null || true)
+            if ! same_path "$local_exp" "$M_HOOKS_DIR"; then
+                [ "$state" != "partially uninstalled" ] && state="bypassed"
+                hp="$local_hp (local override)"
+            fi
+        fi
+    fi
     alias_disp=$M_ALIASES
     [ "$alias_disp" = "NONE" ] && alias_disp=none
     ver_disp=${M_SCRIPT_VERSION:-$FAKEAUTHOR_VERSION}
@@ -1448,6 +1458,7 @@ cmd_install_global() {
     persona_list=$2
     force=$3
     show_preview=${4:-0}
+    opt_in=${5:-0}
     [ "${FAKEAUTHOR_PREVIEW:-0}" = "1" ] && show_preview=1
 
     hook_dir="$FAKEAUTHOR_DIR/hooks"
@@ -1533,6 +1544,19 @@ cmd_install_global() {
     if ! git config --global --get fakeauthor.rate >/dev/null 2>&1; then
         git config --global fakeauthor.rate 1
     fi
+    if [ "$opt_in" -eq 1 ]; then
+        git config --global fakeauthor.off true
+    fi
+
+    if git rev-parse --git-common-dir >/dev/null 2>&1; then
+        local_hp=$(git config --local --get core.hooksPath 2>/dev/null || true)
+        if [ -n "$local_hp" ]; then
+            local_exp=$(git config --local --path --get core.hooksPath 2>/dev/null || true)
+            if ! same_path "$local_exp" "$hook_dir"; then
+                echo "fakeauthor: warning: this repo sets local core.hooksPath '$local_hp' (e.g. husky/lefthook), which overrides global fakeauthor here" >&2
+            fi
+        fi
+    fi
 
     sync_persona_aliases --global "$M_ALIASES" "$persona_list"
 
@@ -1572,10 +1596,18 @@ cmd_install_global() {
         if [ "$had_manifest" -eq 1 ]; then
             echo "fakeauthor: $install_action"
         fi
-        echo "Saved: $persona_csv (global)"
+        if [ "$opt_in" -eq 1 ]; then
+            echo "Saved: $persona_csv (global, opt-in)"
+            echo "Opt-in mode: paused globally; run 'git fakeauthor on' in repos to enable"
+        else
+            echo "Saved: $persona_csv (global)"
+        fi
         print_preview "$persona_csv"
         echo "Manage anytime: git fakeauthor [on|off|status|update|uninstall]"
     else
+        if [ "$opt_in" -eq 1 ]; then
+            install_action="$install_action (opt-in; run 'git fakeauthor on' in repos to enable)"
+        fi
         if [ "$W_CTL_ALIAS" = "YES" ]; then
             verify_cmd="git fakeauthor status"
         else
@@ -1696,6 +1728,7 @@ cmd_install_local() {
 cmd_wizard() {
     scope_flag=$1
     force=$2
+    opt_in=${3:-0}
 
     if [ -n "${FAKEAUTHOR_TTY:-}" ]; then
         exec 3<"$FAKEAUTHOR_TTY"
@@ -1731,12 +1764,15 @@ cmd_wizard() {
     fi
 
     if [ -z "$scope_flag" ]; then
-        if git rev-parse --git-common-dir >/dev/null 2>&1; then
+        if [ "$opt_in" -eq 1 ]; then
+            printf 'fakeauthor — fake AI co-authors for git commits (parody)\n'
+            scope_flag="global"
+        elif git rev-parse --git-common-dir >/dev/null 2>&1; then
             repo_top=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
             repo_name=$(basename "$repo_top")
             printf 'fakeauthor — fake AI co-authors for git commits (parody)\n\n'
             sc_rc=0
-            pick_scope "1) Scope (repo: $repo_name):" "All repos (global)" "This repo only (local .git/hooks)" || sc_rc=$?
+            pick_scope "1) Scope (repo: $repo_name):" "This repo only (local .git/hooks)" "All repos (global)" || sc_rc=$?
             if [ "$sc_rc" -eq 1 ]; then
                 exec 3<&-
                 echo "Cancelled."
@@ -1746,9 +1782,9 @@ cmd_wizard() {
                 exit 1
             fi
             if [ "$PICKED_SCOPE" -eq 1 ]; then
-                scope_flag="global"
-            else
                 scope_flag="local"
+            else
+                scope_flag="global"
             fi
         else
             printf 'fakeauthor — fake AI co-authors for git commits (parody)\n'
@@ -1778,11 +1814,12 @@ cmd_wizard() {
     if [ "$scope_flag" = "local" ]; then
         cmd_install_local "$PICKED_CSV" "$PICKED_LIST" "$force" 1
     else
-        cmd_install_global "$PICKED_CSV" "$PICKED_LIST" "$force" 1
+        cmd_install_global "$PICKED_CSV" "$PICKED_LIST" "$force" 1 "$opt_in"
     fi
 }
 
 SCOPE_FLAG=""
+OPT_IN=0
 FORCE=0
 CHECK_ONLY=0
 POS1=""
@@ -1791,6 +1828,7 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --local) SCOPE_FLAG="local" ;;
         --global) SCOPE_FLAG="global" ;;
+        --opt-in) OPT_IN=1 ;;
         --force) FORCE=1 ;;
         --check) CHECK_ONLY=1 ;;
         -h|--help) usage; exit 0 ;;
@@ -1811,23 +1849,31 @@ done
 
 case "$POS1" in
     show)
-        [ -z "$SCOPE_FLAG" ] && [ "$FORCE" -eq 0 ] && [ "$CHECK_ONLY" -eq 0 ] || { usage; exit 2; }
+        [ -z "$SCOPE_FLAG" ] && [ "$OPT_IN" -eq 0 ] && [ "$FORCE" -eq 0 ] && [ "$CHECK_ONLY" -eq 0 ] || { usage; exit 2; }
         cmd_show "$POS2"
         ;;
     "")
         [ -n "$POS2" ] || [ "$CHECK_ONLY" -eq 1 ] && { usage; exit 2; }
+        if [ "$SCOPE_FLAG" = "local" ] && [ "$OPT_IN" -eq 1 ]; then
+            echo "fakeauthor: --opt-in is only valid for global installs" >&2
+            exit 2
+        fi
         if has_tty; then
-            cmd_wizard "$SCOPE_FLAG" "$FORCE"
+            cmd_wizard "$SCOPE_FLAG" "$FORCE" "$OPT_IN"
         else
             if [ "$SCOPE_FLAG" = "local" ]; then
                 cmd_install_local "claude" "claude" "$FORCE" 0
             else
-                cmd_install_global "claude" "claude" "$FORCE" 0
+                cmd_install_global "claude" "claude" "$FORCE" 0 "$OPT_IN"
             fi
         fi
         ;;
     all|claude|copilot|codex|cursor|aider|devin|*,*)
         [ -n "$POS2" ] || [ "$CHECK_ONLY" -eq 1 ] && { usage; exit 2; }
+        if [ "$SCOPE_FLAG" = "local" ] && [ "$OPT_IN" -eq 1 ]; then
+            echo "fakeauthor: --opt-in is only valid for global installs" >&2
+            exit 2
+        fi
         normalize_personas "$POS1" || {
             echo "fakeauthor: unknown persona: ${BAD_PERSONA:-$POS1}" >&2
             exit 1
@@ -1835,11 +1881,11 @@ case "$POS1" in
         if [ "$SCOPE_FLAG" = "local" ]; then
             cmd_install_local "$NORM_CSV" "$NORM_LIST" "$FORCE" 0
         else
-            cmd_install_global "$NORM_CSV" "$NORM_LIST" "$FORCE" 0
+            cmd_install_global "$NORM_CSV" "$NORM_LIST" "$FORCE" 0 "$OPT_IN"
         fi
         ;;
     on|off|status|uninstall)
-        [ -n "$POS2" ] || [ "$CHECK_ONLY" -eq 1 ] && { usage; exit 2; }
+        [ -n "$POS2" ] || [ "$CHECK_ONLY" -eq 1 ] || [ "$OPT_IN" -eq 1 ] && { usage; exit 2; }
         if [ "$SCOPE_FLAG" = "local" ]; then
             emit_ctl | FAKEAUTHOR_DIR="$FAKEAUTHOR_DIR" sh -s -- --local "$POS1"
         elif [ "$SCOPE_FLAG" = "global" ]; then
@@ -1849,7 +1895,7 @@ case "$POS1" in
         fi
         ;;
     update)
-        [ -n "$POS2" ] && { usage; exit 2; }
+        [ -n "$POS2" ] || [ "$OPT_IN" -eq 1 ] && { usage; exit 2; }
         set --
         [ "$SCOPE_FLAG" = "local" ] && set -- "$@" --local
         [ "$SCOPE_FLAG" = "global" ] && set -- "$@" --global

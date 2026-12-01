@@ -11,9 +11,9 @@ out1=$(cd "$SANDBOX" && FAKEAUTHOR_TTY="$SANDBOX/in1" sh "$INSTALL_SH")
 assert_contains "Saved: claude (global)" "$out1" "outside repo Enter installs claude globally"
 assert_eq claude "$(git config --global fakeauthor.persona)" "global persona saved as claude"
 
-# 2. Fresh install inside a repo choosing local (2), toggling all (a), and saving (Enter)
+# 2. Fresh install inside a repo choosing local (1, default), toggling all (a), and saving (Enter)
 new_sandbox
-printf '2\na\n\n' > "$SANDBOX/in2"
+printf '1\na\n\n' > "$SANDBOX/in2"
 out2=$(cd "$REPO" && FAKEAUTHOR_TTY="$SANDBOX/in2" sh "$INSTALL_SH")
 assert_contains "Saved: claude,copilot,codex,cursor,aider (local)" "$out2" "local interactive 'a' saves all 5 co-authors"
 assert_eq yes "$([ -f "$REPO/.git/fakeauthor-manifest" ] && echo yes)" "local manifest created interactively"
@@ -145,10 +145,10 @@ sys.stdout.buffer.write(buf)
 sys.exit(rc)
 PY
 
-    # 7a. Fresh install inside repo: down arrow -> local, Enter, j -> copilot, Space, down arrow -> codex, Space, Enter
+    # 7a. Fresh install inside repo: Enter -> local (default), j -> copilot, Space, down arrow -> codex, Space, Enter
     new_sandbox
-    # Scope: 1b5b420d = ESC[B + Enter; Persona: 6a201b5b42200d = 'j' + ' ' + ESC[B + ' ' + Enter
-    pty_out1=$(PTY_STEPS="1) Scope==1b5b420d;;Pick co-author(s)==6a201b5b42200d" \
+    # Scope: 0d = Enter (local default); Persona: 6a201b5b42200d = 'j' + ' ' + ESC[B + ' ' + Enter
+    pty_out1=$(PTY_STEPS="1) Scope==0d;;Pick co-author(s)==6a201b5b42200d" \
         python3 "$pty_py" "$REPO" sh "$INSTALL_SH")
     assert_contains "Saved: claude,copilot,codex (local)" "$pty_out1" "PTY scope+persona saves claude,copilot,codex locally"
     echo "pt1" > "$REPO/pt1.txt"

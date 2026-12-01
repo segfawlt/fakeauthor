@@ -323,16 +323,18 @@ function Invoke-FakeAuthorInstall {
     [IO.File]::WriteAllText($tmpSh, $raw, (New-Object System.Text.UTF8Encoding($false)))
 
     $scopeArg = $null
+    $optInArg = $false
     $forceArg = $false
     $positional = @()
     foreach ($a in $ArgsList) {
       if ($a -eq '--local') { $scopeArg = 'local' }
       elseif ($a -eq '--global') { $scopeArg = 'global' }
+      elseif ($a -eq '--opt-in') { $optInArg = $true }
       elseif ($a -eq '--force') { $forceArg = $true }
       else { $positional += $a }
     }
 
-    if ($positional.Count -eq 0 -and (-not [Console]::IsInputRedirected) -and (-not [Console]::IsOutputRedirected) -and [string]::IsNullOrEmpty($env:FAKEAUTHOR_TTY)) {
+    if ($positional.Count -eq 0 -and (-not ($optInArg -and $scopeArg -eq 'local')) -and (-not [Console]::IsInputRedirected) -and (-not [Console]::IsOutputRedirected) -and [string]::IsNullOrEmpty($env:FAKEAUTHOR_TTY)) {
       $commonDir = $null
       $inRepo = $false
       try {
@@ -383,17 +385,19 @@ function Invoke-FakeAuthorInstall {
 
       [Console]::WriteLine('fakeauthor - fake AI co-authors for git commits (parody)')
       if ($null -eq $scopeArg) {
-        if ($inRepo) {
+        if ($optInArg) {
+          $scopeArg = 'global'
+        } elseif ($inRepo) {
           $repoTop = (& $gitBin rev-parse --show-toplevel 2>$null | Select-Object -First 1)
           $repoName = if (-not [string]::IsNullOrWhiteSpace($repoTop)) { Split-Path -Leaf $repoTop.Trim() } else { Split-Path -Leaf (Get-Location).Path }
           [Console]::WriteLine('')
-          $pickedScope = Show-ScopePicker -Title "1) Scope (repo: $repoName):" -Opt1 'All repos (global)' -Opt2 'This repo only (local .git/hooks)'
+          $pickedScope = Show-ScopePicker -Title "1) Scope (repo: $repoName):" -Opt1 'This repo only (local .git/hooks)' -Opt2 'All repos (global)'
           if ($null -eq $pickedScope) {
             [Console]::WriteLine('Cancelled.')
             $script:FaRc = 0
             return
           }
-          $scopeArg = if ($pickedScope -eq 1) { 'global' } else { 'local' }
+          $scopeArg = if ($pickedScope -eq 1) { 'local' } else { 'global' }
         } else {
           $scopeArg = 'global'
         }
@@ -415,6 +419,7 @@ function Invoke-FakeAuthorInstall {
       }
 
       $shArgs = @("--$scopeArg")
+      if ($optInArg) { $shArgs += '--opt-in' }
       if ($forceArg) { $shArgs += '--force' }
       $shArgs += $pickedCsv
       $env:FAKEAUTHOR_PREVIEW = '1'

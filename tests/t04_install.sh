@@ -97,3 +97,44 @@ git config --global core.hooksPath "$SANDBOX/some-global-hooks"
 rc=0
 (cd "$REPO" && sh "$INSTALL_SH" --local claude) >/dev/null 2>&1 || rc=$?
 assert_eq 1 "$rc" "--local aborts when global core.hooksPath is set"
+
+# 7. --global --opt-in pauses globally and enables only repos with 'git fakeauthor on'
+new_sandbox
+new_repo "$SANDBOX/repo2"
+opt_out=$(sh "$INSTALL_SH" --global --opt-in claude)
+opt_lines=$(printf '%s\n' "$opt_out" | wc -l)
+assert_eq yes "$([ "$opt_lines" -le 5 ] && echo yes)" "--opt-in output is <= 5 lines ($opt_lines)"
+assert_eq "verify: git fakeauthor status" "$(printf '%s\n' "$opt_out" | tail -n 1)" "--opt-in ends with verify line"
+assert_eq true "$(git config --global --get fakeauthor.off)" "--opt-in sets global fakeauthor.off=true"
+
+printf '#!/bin/sh\necho "local-pre-commit" > "%s/chained.flag"\n' "$SANDBOX" > "$REPO/.git/hooks/pre-commit"
+chmod +x "$REPO/.git/hooks/pre-commit"
+echo "opt1" > "$REPO/opt1.txt"
+git -C "$REPO" add opt1.txt
+git -C "$REPO" commit -m "optin skipped by default" >/dev/null
+assert_eq "" "$(git -C "$REPO" log -1 --pretty=%\(trailers\))" "--opt-in skips trailer before repo opt-in"
+assert_eq yes "$([ -f "$SANDBOX/chained.flag" ] && echo yes || echo no)" "--opt-in still chains repo hooks"
+
+git -C "$REPO" fakeauthor on >/dev/null
+echo "opt2" > "$REPO/opt2.txt"
+git -C "$REPO" add opt2.txt
+git -C "$REPO" commit -m "opted-in repo" >/dev/null
+assert_eq "Co-Authored-By: Claude <noreply@anthropic.com>" \
+    "$(git -C "$REPO" log -1 --pretty=%\(trailers\))" "git fakeauthor on enables opted-in repo"
+
+echo "sib" > "$SANDBOX/repo2/sib.txt"
+git -C "$SANDBOX/repo2" add sib.txt
+git -C "$SANDBOX/repo2" commit -m "sibling still skipped" >/dev/null
+assert_eq "" "$(git -C "$SANDBOX/repo2" log -1 --pretty=%\(trailers\))" "sibling repo stays skipped under --opt-in"
+
+# --local --opt-in aborts with exit 2
+rc=0
+(cd "$REPO" && sh "$INSTALL_SH" --local --opt-in claude) >/dev/null 2>&1 || rc=$?
+assert_eq 2 "$rc" "--local --opt-in exits 2"
+
+# 8. Global install inside a repo with local core.hooksPath warns on stderr
+new_sandbox
+git -C "$REPO" config --local core.hooksPath .husky
+warn_hp=$(cd "$REPO" && sh "$INSTALL_SH" --global claude 2>&1 >/dev/null)
+assert_contains "local core.hooksPath" "$warn_hp" "global install warns when repo has local core.hooksPath"
+assert_contains "husky/lefthook" "$warn_hp" "global install warning mentions husky/lefthook"

@@ -38,7 +38,7 @@ assert_contains "Saved: codex (this repo)" "$out_crlf" "CRLF FAKEAUTHOR_TTY togg
 assert_eq codex "$(git -C "$REPO" config --local --get fakeauthor.persona)" "CRLF FAKEAUTHOR_TTY saves codex locally"
 
 new_sandbox
-printf '2\r\n3\r\n\r\n' > "$SANDBOX/crlf_wiz"
+printf '1\r\n3\r\n\r\n' > "$SANDBOX/crlf_wiz"
 out_wiz=$(cd "$REPO" && FAKEAUTHOR_TTY="$SANDBOX/crlf_wiz" sh "$INSTALL_SH")
 assert_contains "Saved: claude,codex (local)" "$out_wiz" "CRLF wizard chooses local and saves claude,codex"
 assert_eq "claude,codex" "$(git -C "$REPO" config --local --get fakeauthor.persona)" "CRLF wizard persists local persona"

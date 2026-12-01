@@ -119,3 +119,15 @@ assert_eq unset "$(git -C "$REPO" config --local --get fakeauthor.persona 2>/dev
 assert_eq unset "$(git -C "$REPO" config --local --get fakeauthor.rate 2>/dev/null || echo unset)" "local uninstall unsets local rate"
 st_loc_after=$(cd "$REPO" && sh "$INSTALL_SH" --local status)
 assert_contains "not installed" "$st_loc_after" "--local status after uninstall reports not installed"
+
+# 6. Global install inside a repo with local core.hooksPath (husky/lefthook) reports bypassed
+new_sandbox
+new_repo "$SANDBOX/repo2"
+sh "$INSTALL_SH" --global claude >/dev/null
+git -C "$REPO" config --local core.hooksPath .husky
+st_bypass=$(git -C "$REPO" fakeauthor status)
+st_bypass_lines=$(printf '%s\n' "$st_bypass" | wc -l)
+assert_eq yes "$([ "$st_bypass_lines" -le 5 ] && echo yes)" "bypassed status output <= 5 lines ($st_bypass_lines)"
+assert_contains "bypassed (global)" "$st_bypass" "status reports bypassed when local core.hooksPath overrides global"
+assert_contains "hooksPath: .husky (local override)" "$st_bypass" "status shows local hooksPath override"
+assert_contains "active (global)" "$(git -C "$SANDBOX/repo2" fakeauthor status)" "sibling repo without local hooksPath stays active"
