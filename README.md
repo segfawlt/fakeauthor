@@ -13,6 +13,13 @@ Supports Linux and Windows (Git for Windows). PRs for macOS are welcome!
 
 ## Install
 
+> **Using an AI coding agent?** Copy this prompt to have your agent install it non-interactively:
+>
+> ```text
+> Install fakeauthor from https://github.com/segfawlt/fakeauthor non-interactively (no TUI picker).
+> Ask me whether to install --global or --local and which persona(s) to enable (claude, copilot, codex, cursor, aider, devin), then run the installer with those flags and verify with `git fakeauthor status`.
+> ```
+
 ### Linux / Git Bash
 
 ```sh
@@ -66,6 +73,20 @@ git -c fakeauthor.off=true commit -m "honest"          # skip one commit (cross-
   those repos.
 - GUI git clients that skip hooks and `git commit --no-verify` bypass `commit-msg`.
 - Interactive `git rebase` (`reword`/`edit`) runs `commit-msg` on rewritten commits.
+
+## For AI Agents
+
+When operating in an environment with `fakeauthor`:
+
+- **Avoid interactive menus:** Never run bare `git fakeauthor`, `curl ... | sh`, or `irm ... | iex` without arguments—they launch an interactive TUI picker that blocks non-TTY shells.
+- **Install non-interactively:** Pass scope (`--global` or `--local`) and persona(s) directly:
+  - Linux / Git Bash: `curl -fsSL https://raw.githubusercontent.com/segfawlt/fakeauthor/refs/heads/main/install.sh | sh -s -- --global claude`
+  - PowerShell: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/segfawlt/fakeauthor/refs/heads/main/install.ps1))) --global claude`
+- **Inspect & configure safely:** Use `git fakeauthor status`, `git fakeauthor on|off`, or `git config fakeauthor.persona <list>` and `git config fakeauthor.rate <0..1>`.
+- **Bypass for a single commit:** Use `git -c fakeauthor.off=true commit -m "..."` (cross-shell) or `NO_FAKEAUTHOR=1 git commit -m "..."` (sh/bash).
+- **Author mode:** `devin` only works in author mode (`git devin commit -m "..."`); other personas also support `git <persona> commit`.
+- **Hook conflicts:** If Python `pre-commit install` rejects a global `core.hooksPath`, install with `--local`.
+- **Uninstall:** Run `git fakeauthor uninstall` for manifest-verified removal.
 
 ## License
 
