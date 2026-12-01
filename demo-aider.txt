@@ -1,0 +1,5 @@
+demo commit co-authored by claude
+demo commit co-authored by copilot
+demo commit co-authored by codex
+demo commit co-authored by cursor
+demo commit co-authored by aider
